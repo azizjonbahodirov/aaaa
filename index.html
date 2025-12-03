@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8" />
+  <title>Oddiy Snake o‘yini</title>
+  <style>
+    html,body{height:100%;margin:0;background:#111;color:#eee;display:flex;align-items:center;justify-content:center;font-family:sans-serif}
+    #game { background:#0b0b0b; image-rendering: pixelated; box-shadow:0 6px 30px rgba(0,0,0,0.7); border:6px solid #222; }
+    .ui { text-align:center;margin-top:10px }
+    button { padding:8px 12px;margin:6px;background:#222;color:#eee;border:1px solid #333;border-radius:6px;cursor:pointer }
+  </style>
+</head>
+<body>
+  <div>
+    <canvas id="game" width="480" height="480"></canvas>
+    <div class="ui">
+      <div>Klaviatura: ↑ ↓ ← → yoki W A S D — Ilon to‘xtovsiz yuradi.</div>
+      <div style="margin-top:6px">
+        <button id="startBtn">Boshlash</button>
+        <button id="restartBtn">Qayta</button>
+        <span id="score" style="margin-left:12px">Ball: 0</span>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const startBtn = document.getElementById('startBtn');
+  const restartBtn = document.getElementById('restartBtn');
+  const scoreEl = document.getElementById('score');
+
+  // O'yin parametrlari
+  const GRID = 24;                // katakchalar soni bir tomonda
+  const CELL = canvas.width / GRID; // bitta katakchanning piksel o'lchami
+  const BASE_SPEED = 8;           // sekundda yangilanadigan qadamlar (boshlang'ich)
+  let speed = BASE_SPEED;
+  let lastTime = 0;
+  let accumulated = 0;
+  let running = false;
+
+  // Ilon (snake)
+  let snake = [{x: Math.floor(GRID/2), y: Math.floor(GRID/2)}]; // bosh
+  let dir = {x:1, y:0}; // boshlang'ich: o'ngga
+  let nextDir = {...dir};
+  let desiredLength = 5; // boshlang'ich uzunlik (segmentlar soni)
+  let score = 0;
+
+  // Qizil nuqta (food)
+  let food = spawnFood();
+
+  // To'liq o'yinni ishga tushirish / reset funksiyasi
+  function resetGame() {
+    snake = [{x: Math.floor(GRID/2), y: Math.floor(GRID/2)}];
+    dir = {x:1, y:0};
+    nextDir = {...dir};
+    desiredLength = 5;
+    score = 0;
+    speed = BASE_SPEED;
+    food = spawnFood();
+    scoreEl.textContent = "Ball: 0";
+  }
+
+  // Food tasodifiy joylashuvi
+  function spawnFood(){
+    while(true){
+      const p = { x: Math.floor(Math.random()*GRID), y: Math.floor(Math.random()*GRID) };
+      // Ilon segmentlari joyiga tugmasin
+      if (!snake.some(s => s.x === p.x && s.y === p.y)) return p;
+    }
+  }
+
+  // Klaviatura boshqaruvi (4 tugma: W A S D yoki arrow)
+  window.addEventListener('keydown', e => {
+    const key = e.key;
+    // Mapping
+    const map = {
+      ArrowUp:    {x:0,y:-1},
+      ArrowDown:  {x:0,y:1},
+      ArrowLeft:  {x:-1,y:0},
+      ArrowRight: {x:1,y:0},
+      w: {x:0,y:-1}, W: {x:0,y:-1},
+      s: {x:0,y:1},  S: {x:0,y:1},
+      a: {x:-1,y:0}, A: {x:-1,y:0},
+      d: {x:1,y:0},  D: {x:1,y:0}
+    };
+    if (map[key]) {
+      const nd = map[key];
+      // ilonni tez orqaga burmaslik (180°)
+      if (!(nd.x === -dir.x && nd.y === -dir.y)) {
+        nextDir = nd;
+      }
+      e.preventDefault();
+    }
+  });
+
+  // O'yin logikasi: bir qadamni bajarish
+  function step() {
+    // yangilash yo'nalati
+    dir = {...nextDir};
+
+    // yangi bosh koordinatalari
+    const head = { x: (snake[0].x + dir.x + GRID) % GRID, y: (snake[0].y + dir.y + GRID) % GRID };
+
+    // Agar bosh tana bilan to'qnashsa -> tugatish
+    if (snake.some((seg, idx) => idx>0 && seg.x === head.x && seg.y === head.y)) {
+      running = false;
+      return;
+    }
+
+    // boshni oldinga surish
+    snake.unshift(head);
+
+    // Agar yegan bo'lsa
+    if (head.x === food.x && head.y === food.y) {
+      score += 1;
+      scoreEl.textContent = "Ball: " + score;
+      // har yeganda ozgina o'sishi: desiredLengthga 1 qo'shamiz
+      desiredLength += 1;
+      // har 5 ta ballda biroz tezlashtiramiz
+      if (score % 5 === 0) speed += 1;
+      food = spawnFood();
+    }
+
+    // agar hozirgi uzunlik keraklidan ortiq bo'lsa, oxirgi elementni olib tashla
+    while (snake.length > desiredLength) snake.pop();
+  }
+
+  // Chizish funksiyasi
+  function draw() {
+    // fon
+    ctx.fillStyle = "#071018";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // grid (yengil)
+    ctx.strokeStyle = "rgba(255,255,255,0.02)";
+    ctx.lineWidth = 1;
+    for (let i=0;i<=GRID;i++){
+      // vert
+      ctx.beginPath();
+      ctx.moveTo(i*CELL,0);
+      ctx.lineTo(i*CELL,canvas.height);
+      ctx.stroke();
+      // horiz
+      ctx.beginPath();
+      ctx.moveTo(0,i*CELL);
+      ctx.lineTo(canvas.width,i*CELL);
+      ctx.stroke();
+    }
+
+    // ilon (segmentlar)
+    for (let i = snake.length-1; i>=0; i--) {
+      const s = snake[i];
+      // bosh uchun boshqacha rang
+      if (i===0) {
+        ctx.fillStyle = "#7efc7e"; // bosh
+      } else {
+        // segmentlar uchun gradientga o'xshash
+        const t = i / Math.max(1, snake.length-1);
+        ctx.fillStyle = `rgba(${Math.floor(30+120*t)}, ${Math.floor(200-120*t)}, ${Math.floor(30+120*t)}, 1)`;
+      }
+      ctx.fillRect(s.x*CELL + 1, s.y*CELL + 1, CELL - 2, CELL - 2);
+    }
+
+    // food (qizil nuqta)
+    ctx.beginPath();
+    const cx = food.x*CELL + CELL/2;
+    const cy = food.y*CELL + CELL/2;
+    const r = Math.max(4, CELL*0.4);
+    ctx.fillStyle = "#ff4b4b";
+    ctx.arc(cx, cy, r, 0, Math.PI*2);
+    ctx.fill();
+
+    // agar o'yin to'xtagan bo'lsa, ekranga xabar
+    if (!running) {
+      ctx.fillStyle = "rgba(0,0,0,0.6)";
+      ctx.fillRect(0, canvas.height/2 - 40, canvas.width, 80);
+      ctx.fillStyle = "#fff";
+      ctx.font = "20px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("O'yin tugadi. BOSHLASH tugmasini bosing yoki QAYTA.", canvas.width/2, canvas.height/2 + 8);
+    }
+  }
+
+  // O'yin loop: requestAnimationFrame bilan, ammo qadamlar vaqtga bog'liq
+  function loop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const dt = (timestamp - lastTime) / 1000; // sekund
+    lastTime = timestamp;
+
+    // qadamlar tezligi: speed qism/s
+    accumulated += dt;
+    const stepInterval = 1 / speed;
+
+    // bir nechta qadamlar bajarilishi mumkin (agar orada sekinlik bo'lsa)
+    while (accumulated >= stepInterval) {
+      if (running) step();
+      accumulated -= stepInterval;
+    }
+
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // Boshlash va qayta boshlash tugmalari
+  startBtn.addEventListener('click', () => {
+    if (!running) {
+      running = true;
+      lastTime = 0;
+      accumulated = 0;
+      requestAnimationFrame(loop);
+    }
+  });
+
+  restartBtn.addEventListener('click', () => {
+    resetGame();
+    running = true;
+    lastTime = 0;
+    accumulated = 0;
+    requestAnimationFrame(loop);
+  });
+
+  // boshlang'ich o'rnatish
+  resetGame();
+  draw(); // birinchi holatni chizish
+
+  // Agar oynani fokuslashni yoqtirsang, boshlash uchun ESC yoki boshqa kiritma sinovlari qo'shsa bo'ladi.
+})();
+</script>
+</body>
+</html>
